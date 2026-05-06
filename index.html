@@ -1,0 +1,99 @@
+```html id="p2h9da"
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shared Timers</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+  <style>
+    body { background:#111; color:#fff; text-align:center; font-family:Arial; }
+    .timer { border:1px solid #444; margin:10px; padding:10px; border-radius:10px; }
+  </style>
+</head>
+<body>
+
+<h1>Shared Timers</h1>
+
+<div id="timers"></div>
+
+<button onclick="login()">Admin</button>
+
+<div id="adminPanel" style="display:none;">
+  <input id="label" placeholder="Name">
+  <input id="seconds" type="number" placeholder="Seconds">
+  <button onclick="addTimer()">Add</button>
+</div>
+
+<script>
+const PASSWORD = "admin123"; // change this
+
+const supabase = window.supabase.createClient(
+  "https://voenfvqlskrwwhfwcdni.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvZW5mdnFsc2tyd3doZndjZG5pIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgwOTUxMjcsImV4cCI6MjA5MzY3MTEyN30.gsEU5mWZIc0jD79ZVUY6jU0UxenmBbXbBLBYUtbE8qQY"
+);
+
+let isAdmin = false;
+
+async function loadTimers() {
+  const { data } = await supabase.from("timers").select("*");
+  render(data);
+}
+
+function render(data) {
+  const div = document.getElementById("timers");
+  div.innerHTML = "";
+  data.forEach(t => {
+    div.innerHTML += `
+      <div class="timer">
+        <h3>${t.label}</h3>
+        <p>${t.time}</p>
+        ${isAdmin ? `<button onclick="removeTimer('${t.id}')">Delete</button>` : ""}
+      </div>
+    `;
+  });
+}
+
+async function addTimer() {
+  const label = document.getElementById("label").value;
+  const time = parseInt(document.getElementById("seconds").value);
+  await supabase.from("timers").insert([{ label, time }]);
+  loadTimers();
+}
+
+async function removeTimer(id) {
+  await supabase.from("timers").delete().eq("id", id);
+  loadTimers();
+}
+
+function login() {
+  const pass = prompt("Password:");
+  if (pass === PASSWORD) {
+    isAdmin = true;
+    document.getElementById("adminPanel").style.display = "block";
+    loadTimers();
+  }
+}
+
+// live updates
+supabase
+  .channel('timers')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'timers' }, loadTimers)
+  .subscribe();
+
+// countdown loop (⚠️ simple version)
+setInterval(async () => {
+  const { data } = await supabase.from("timers").select("*");
+  data.forEach(async t => {
+    if (t.time > 0) {
+      await supabase.from("timers")
+        .update({ time: t.time - 1 })
+        .eq("id", t.id);
+    }
+  });
+}, 1000);
+
+loadTimers();
+</script>
+
+</body>
+</html>
+```
